@@ -27,7 +27,6 @@ public sealed class AudioEngine : IDisposable
     readonly Dictionary<string, string> targetErrors = new();
     readonly Dictionary<string, DateTime> nextAttempt = new();
 
-    string? sourceId;
     bool loopback;
     SampleKind kind;
     int srcChannels, srcRate, blockAlign;
@@ -39,18 +38,21 @@ public sealed class AudioEngine : IDisposable
     float peak;
 
     public bool Running { get; private set; }
+    public string? SourceId { get; private set; }
     public string? SourceError { get; private set; }
     public bool SourceActive => capture != null && !captureFailed;
     public int ActiveCount => outputs.Length;
     public int ConfiguredCount => configs.Count;
     public volatile bool Metronome;
+    /// Множник перехопленого сигналу, див. SystemAudio.Gain
+    public volatile float SourceGain = 1;
 
     public AudioEngine(MMDeviceEnumerator enumerator) => this.enumerator = enumerator;
 
     public void Start(string id, bool isLoopback)
     {
         Stop();
-        sourceId = id;
+        SourceId = id;
         loopback = isLoopback;
         Running = true;
         captureFailed = false;
@@ -89,7 +91,7 @@ public sealed class AudioEngine : IDisposable
         if (capture != null && !captureFailed && Environment.TickCount64 - Interlocked.Read(ref lastDataTick) > 3000)
         {
             captureFailed = true;
-            SourceError = "джерело перестало віддавати звук";
+            SourceError = L.T("джерело перестало віддавати звук", "the source stopped sending sound");
         }
 
         if (capture == null || captureFailed)
@@ -112,7 +114,7 @@ public sealed class AudioEngine : IDisposable
             {
                 if (o.Failed)
                 {
-                    targetErrors[o.DeviceId] = o.Error ?? "пристрій відключився";
+                    targetErrors[o.DeviceId] = o.Error ?? L.T("пристрій відключився", "device disconnected");
                     nextAttempt[o.DeviceId] = DateTime.Now.AddSeconds(2);
                 }
                 changed = true;
@@ -125,14 +127,14 @@ public sealed class AudioEngine : IDisposable
         foreach (var cfg in configs.Values)
         {
             if (keep.Any(o => o.DeviceId == cfg.Id)) continue;
-            if (loopback && cfg.Id == sourceId) continue;
+            if (loopback && cfg.Id == SourceId) continue;
             if (nextAttempt.TryGetValue(cfg.Id, out var t) && DateTime.Now < t) continue;
             try
             {
                 var dev = enumerator.GetDevice(cfg.Id);
                 if (dev.State != DeviceState.Active)
                 {
-                    targetErrors[cfg.Id] = "пристрій не підключено";
+                    targetErrors[cfg.Id] = L.T("пристрій не підключено", "device not connected");
                     nextAttempt[cfg.Id] = DateTime.Now.AddSeconds(3);
                     continue;
                 }
@@ -154,9 +156,9 @@ public sealed class AudioEngine : IDisposable
     {
         try
         {
-            var dev = enumerator.GetDevice(sourceId);
+            var dev = enumerator.GetDevice(SourceId);
             if (dev.State != DeviceState.Active)
-                throw new InvalidOperationException("джерело не підключене");
+                throw new InvalidOperationException(L.T("джерело не підключене", "the source is not connected"));
 
             IWaveIn cap = loopback ? new FastLoopbackCapture(dev) : new WasapiCapture(dev, true, 20);
             var wf = cap.WaveFormat;
@@ -194,7 +196,7 @@ public sealed class AudioEngine : IDisposable
     {
         if (sender != capture || !Running) return;
         captureFailed = true;
-        SourceError = e.Exception?.Message ?? "захоплення зупинилося";
+        SourceError = e.Exception?.Message ?? L.T("захоплення зупинилося", "capture stopped");
     }
 
     void OnData(object? sender, WaveInEventArgs e)
@@ -206,6 +208,10 @@ public sealed class AudioEngine : IDisposable
         int n = frames * srcChannels;
         if (scratch.Length < n) scratch = new float[n];
         SampleConverter.ToFloat(kind, e.Buffer, frames * blockAlign, scratch);
+
+        float gain = SourceGain;
+        if (gain != 1)
+            for (int i = 0; i < n; i++) scratch[i] = Math.Clamp(scratch[i] * gain, -1, 1);
 
         if (Metronome) AddClicks(frames);
         frameCounter += frames;
@@ -241,13 +247,13 @@ public sealed class AudioEngine : IDisposable
         return p;
     }
 
-    public string GetTargetStatus(string id)
+    public (string Brief, string? Details) GetTargetStatus(string id)
     {
-        if (!Running || !configs.ContainsKey(id)) return "";
+        if (!Running || !configs.ContainsKey(id)) return ("", null);
         var o = outputs.FirstOrDefault(x => x.DeviceId == id);
         if (o != null) return o.Status;
-        if (!SourceActive) return "очікую джерело";
-        return targetErrors.TryGetValue(id, out var err) ? "очікую: " + err : "підключаю…";
+        if (!SourceActive) return (L.T("очікую джерело", "waiting for the source"), null);
+        return (targetErrors.TryGetValue(id, out var err) ? L.T("очікую: ", "waiting: ") + err : L.T("підключаю…", "connecting…"), null);
     }
 
     void StopAll()
@@ -287,10 +293,14 @@ sealed class FastLoopbackCapture(MMDevice device) : WasapiCapture(device, false,
 public sealed class DeviceWatcher : IMMNotificationClient
 {
     public event Action? Changed;
+    public event Action? DefaultChanged;
 
     public void OnDeviceStateChanged(string deviceId, DeviceState newState) => Changed?.Invoke();
     public void OnDeviceAdded(string pwstrDeviceId) => Changed?.Invoke();
     public void OnDeviceRemoved(string deviceId) => Changed?.Invoke();
-    public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId) { }
+    public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
+    {
+        if (flow == DataFlow.Render && role == Role.Multimedia) DefaultChanged?.Invoke();
+    }
     public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
 }

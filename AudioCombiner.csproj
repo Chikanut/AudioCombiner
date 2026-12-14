@@ -3,13 +3,20 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms — лише заради іконки в треї -->
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>AudioCombiner</AssemblyName>
     <RootNamespace>AudioCombiner</RootNamespace>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.0.0</Version>
+    <!-- Локальні відеоматеріали, не йдуть у git -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);media/**</DefaultItemExcludes>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- DPI задає маніфест: WPF читає його раніше, ніж виконується Main -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <Version>2.0.0</Version>
     <Product>Audio Combiner</Product>
     <Authors>Eugen Voitovych</Authors>
     <Description>Relays audio from one device to several outputs at once</Description>
@@ -17,6 +24,16 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Інакше Button, Color, Application тощо неоднозначні між WPF і WinForms -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <!-- WPF прибирає ці два зі стандартного набору -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <Resource Include="Assets\*.ico" />
   </ItemGroup>
 
 </Project>

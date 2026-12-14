@@ -17,7 +17,11 @@ public sealed class AppSettings
     public string SourceName { get; set; } = "";
     public bool SourceIsLoopback { get; set; }
     public bool AutoStartRelay { get; set; }
+    /// uk / en; null — як у Windows
+    public string? Language { get; set; }
     public bool CheckUpdates { get; set; } = true;
+    public List<MutedOutput> MutedOutputs { get; set; } = new();
+    public string? OriginalDefaultId { get; set; }
     public List<TargetSettings> Targets { get; set; } = new();
 
     static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AudioCombiner");

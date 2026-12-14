@@ -203,17 +203,19 @@ public sealed class TargetOutput : IWaveProvider, IDisposable
         return ((a * t + b) * t + c) * t + y1;
     }
 
-    public string Status
+    /// Коротко — для картки; докладно (лише коли звук іде) — для підказки
+    public (string Brief, string? Details) Status
     {
         get
         {
             lock (sync)
             {
-                if (priming) return "буферизація…";
+                if (priming) return (L.T("буферизація…", "buffering…"), null);
                 double ms = (writePos - readPos - frac) * 1000.0 / srcRate;
-                string s = $"працює · {dstRate / 1000.0:0.#} кГц · буфер {ms:0} мс · підстроювання {correction * 100:+0.00;-0.00;0.00}%";
-                if (dropouts > 0) s += $" · пропусків: {dropouts}";
-                return s;
+                string brief = L.T("працює", "playing") + (dropouts > 0 ? L.T($" · пропусків: {dropouts}", $" · dropouts: {dropouts}") : "");
+                return (brief, L.T(
+                    $"{dstRate / 1000.0:0.#} кГц · буфер {ms:0} мс · підстроювання {correction * 100:+0.00;-0.00;0.00}%",
+                    $"{dstRate / 1000.0:0.#} kHz · buffer {ms:0} ms · drift correction {correction * 100:+0.00;-0.00;0.00}%"));
             }
         }
     }

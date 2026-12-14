@@ -30,7 +30,7 @@ public static class SampleConverter
                 case 32: return SampleKind.Pcm32;
             }
         }
-        throw new NotSupportedException($"Непідтримуваний формат звуку: {wf}");
+        throw new NotSupportedException(L.T($"Непідтримуваний формат звуку: {wf}", $"Unsupported audio format: {wf}"));
     }
 
     public static bool IsFloat32(WaveFormat wf)

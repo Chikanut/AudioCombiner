@@ -1,3 +1,6 @@
+using System.Windows;
+using WinForms = System.Windows.Forms;
+
 namespace AudioCombiner;
 
 static class Program
@@ -25,10 +28,18 @@ static class Program
 
         Updater.Cleanup();
 
-        ApplicationConfiguration.Initialize();
-        Application.ThreadException += (_, e) =>
-            MessageBox.Show(e.Exception.Message, "Audio Combiner — помилка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        WinForms.Application.EnableVisualStyles(); // меню іконки в треї
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Theme.xaml") });
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            e.Handled = true;
+            MessageBox.Show(e.Exception.Message, L.T("Audio Combiner — помилка", "Audio Combiner — error"), MessageBoxButton.OK, MessageBoxImage.Error);
+        };
 
-        Application.Run(new MainForm(startHidden: Has("--tray"), startRelay: Has("--relay")));
+        var window = new MainWindow(startRelay: Has("--relay"));
+        app.SessionEnding += (_, _) => window.ExitApp();
+        if (!Has("--tray")) window.Show();
+        app.Run();
     }
 }

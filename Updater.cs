@@ -19,7 +19,7 @@ public static class Updater
 
     static readonly HttpClient http = CreateClient();
 
-    static string ExePath => Environment.ProcessPath ?? throw new InvalidOperationException("Не вдалося визначити шлях до програми.");
+    static string ExePath => Environment.ProcessPath ?? throw new InvalidOperationException(L.T("Не вдалося визначити шлях до програми.", "Could not determine the app's path."));
     static string OldPath => ExePath + ".old";
     static string NewPath => ExePath + ".new";
 
@@ -63,7 +63,7 @@ public static class Updater
     /// Завантажує новий exe і ставить його на місце поточного. Запущений exe не можна видалити, але можна перейменувати.
     public static async Task InstallAsync(UpdateInfo info, IProgress<int>? progress, CancellationToken ct = default)
     {
-        if (info.DownloadUrl == null) throw new InvalidOperationException("У релізі немає файлу " + AssetName + ".");
+        if (info.DownloadUrl == null) throw new InvalidOperationException(L.T("У релізі немає файлу ", "The release has no file named ") + AssetName + ".");
 
         using (var resp = await http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
         {
@@ -84,13 +84,13 @@ public static class Updater
                     if (pct != lastPct) progress?.Report(lastPct = pct);
                 }
             }
-            if (total > 0 && done != total) throw new IOException("Файл завантажено не повністю.");
+            if (total > 0 && done != total) throw new IOException(L.T("Файл завантажено не повністю.", "The download is incomplete."));
         }
 
         if (!LooksLikeExe(NewPath))
         {
             TryDelete(NewPath);
-            throw new InvalidDataException("Завантажений файл пошкоджений.");
+            throw new InvalidDataException(L.T("Завантажений файл пошкоджений.", "The downloaded file is damaged."));
         }
 
         TryDelete(OldPath);
